@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 from django.http import JsonResponse
 from decimal import Decimal
 from datetime import datetime, timedelta
+from django.contrib.auth import authenticate
 
 class UserView(viewsets.ModelViewSet):
     serializer_class = UserSerializer
@@ -30,13 +31,28 @@ class HistoryView(viewsets.ModelViewSet):
     serializer_class = HistorySerializer
     queryset = History.objects.all()
 
+
+# def LoginUser(request):
+#     user = get_object_or_404(User, username=request.data['username'])
+#     if user.password != request.data['password']:
+#         return Response({'error': 'Invalid password'}, status=status.HTTP_400_BAD_REQUEST)
+#     serializer = UserSerializer(instance=user)
+#     return Response({'user': serializer.data}, status=status.HTTP_200_OK)
+
 @api_view(['POST'])
 def LoginUser(request):
-    user = get_object_or_404(User, username=request.data['username'])
-    if user.password != request.data['password']:
-        return Response({'error': 'Invalid password'}, status=status.HTTP_400_BAD_REQUEST)
-    serializer = UserSerializer(instance=user)
-    return Response({'user': serializer.data}, status=status.HTTP_200_OK)
+    username = request.data.get('username')
+    password = request.data.get('password')
+
+    try:
+        user = User.objects.get(username=username)
+        if user.password != password:
+            return Response({'error': 'Credenciales inválidas'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        serializer = UserSerializer(user)
+        return Response({'user': serializer.data}, status=status.HTTP_200_OK)
+    except User.DoesNotExist:
+        return Response({'error': 'Usuario no encontrado'}, status=status.HTTP_400_BAD_REQUEST)
 
 @api_view(['POST'])
 def Register(request):
@@ -81,7 +97,7 @@ def MakeTransaction(request):
 
         # Crear y guardar la transacción
         new_transaction = Transaction.objects.create(
-            identification = User.objects.get(id = request.data['id']),
+            identification = User.objects.get(identification = request.data['identification']),
             phone = phone,
             type_transaction = type_transaction,
             amount = amount,
@@ -89,7 +105,7 @@ def MakeTransaction(request):
         )
 
         # Actualizar el balance del usuario
-        user = User.objects.get(id = request.data['id'])
+        user = User.objects.get(identification = request.data['identification'])
         amt = Decimal(str(amount))
         history = History.objects.get(identification = user.identification)
         if type_transaction == 'Deposit':
@@ -113,14 +129,14 @@ def MakeTransaction(request):
         return JsonResponse({
             'status': 'error',
             'message': str(e)
-        }, status=400)
+        }, status=status.HTTP_400_BAD_REQUEST)
 
     except Exception as e:
         return JsonResponse({
             'status': 'error',
             'message': 'An error occurred while processing the transaction',
             'message1': str(e)
-        })
+        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
     
 @api_view(['POST'])
 def ApplyLoan(request):
